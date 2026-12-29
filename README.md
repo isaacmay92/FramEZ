@@ -1,0 +1,23 @@
+# FramEZ
+
+An iOS 26 video viewer with Quick Look style controls, pinch to zoom, speed control and frame-by-frame export.
+
+## Get the IPA
+Every push to `main` builds an unsigned IPA. Download it from **Releases**.
+
+## Install from Windows
+1. Install Sideloadly (or AltStore) and iTunes from Apple's website.
+2. Plug in the iPhone and tap **Trust**.
+3. Drag `FramEZ.ipa` into Sideloadly, enter your Apple ID and press **Start**.
+4. On the iPhone: Settings > General > VPN & Device Management, trust your Apple ID.
+5. If asked, turn on Settings > Privacy & Security > Developer Mode.
+
+With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
+
+## Controls
+- Pinch or double-tap to zoom, drag to move around. Zoom holds while the video plays.
+- Tap to hide or show controls. Swipe down (when not zoomed) to close.
+- **Frames** opens frame-by-frame mode: step, bookmark frames, then save to Photos or Files.
+
+## Formats
+MKV, WebM, MP4, MOV, AVI, FLV, WMV, MPEG-TS and more, decoded by mpv and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL v3). Thumbnails in the list only appear for formats iOS itself can read.
