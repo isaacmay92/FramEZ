@@ -1,9 +1,8 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct PlayerScreen: View {
-    @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
+    let playlist: [URL]
     let switchTo: (VideoSource) -> Void
 
     @State private var model: PlayerModel
@@ -18,7 +17,8 @@ struct PlayerScreen: View {
     @AppStorage("imageFormat") private var format = ImageFormat.png
     @AppStorage("swipeToStep") private var swipeToStep = true
 
-    init(source: VideoSource, switchTo: @escaping (VideoSource) -> Void) {
+    init(source: VideoSource, playlist: [URL], switchTo: @escaping (VideoSource) -> Void) {
+        self.playlist = playlist
         self.switchTo = switchTo
         _model = State(initialValue: PlayerModel(source: source))
     }
@@ -158,7 +158,9 @@ struct PlayerScreen: View {
                 .foregroundStyle(.white)
             }
             Spacer()
-            circleButton("list.bullet", label: "Recent videos") { showList = true }
+            if playlist.count > 1 {
+                circleButton("list.bullet", label: "Videos in this list") { showList = true }
+            }
         }
     }
 
@@ -330,22 +332,23 @@ struct PlayerScreen: View {
 
     private var videoList: some View {
         NavigationStack {
-            // Photos and folders are left out of the video list.
-            List(library.recents.filter { recent in
-                let type = UTType(filenameExtension: (recent.name as NSString).pathExtension)
-                return type?.conforms(to: .audiovisualContent) ?? false
-            }) { recent in
+            List(playlist, id: \.self) { url in
                 Button {
                     showList = false
-                    if let url = library.resolve(recent) {
-                        switchTo(library.open(url))
-                    }
+                    if url != model.source.url { switchTo(VideoSource(url: url)) }
                 } label: {
-                    RecentRow(recent: recent)
+                    HStack(spacing: 12) {
+                        FileThumbnail(url: url, kind: .video)
+                            .frame(width: 64, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        Text(url.lastPathComponent).fileNameStyle().lineLimit(2)
+                        Spacer()
+                        if url == model.source.url { Image(systemName: "checkmark") }
+                    }
                 }
                 .foregroundStyle(.primary)
             }
-            .navigationTitle("Recent Videos")
+            .navigationTitle("Videos")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
