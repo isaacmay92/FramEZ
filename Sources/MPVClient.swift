@@ -6,7 +6,13 @@ import UIKit
 /// https://github.com/mpv-player/mpv/pull/13651
 final class MetalLayer: CAMetalLayer {
     override var drawableSize: CGSize {
-        get { super.drawableSize }
+        // Always report the size of the view. The engine reads this when it starts drawing,
+        // and a leftover value leaves the video as a sliver in one corner.
+        get {
+            let size = CGSize(width: (bounds.width * contentsScale).rounded(),
+                              height: (bounds.height * contentsScale).rounded())
+            return size.width > 1 && size.height > 1 ? size : super.drawableSize
+        }
         set {
             if newValue.width > 1 && newValue.height > 1 { super.drawableSize = newValue }
         }
@@ -42,6 +48,7 @@ final class MPVClient {
     var onError: ((String) -> Void)?
 
     private var mpv: OpaquePointer?
+    private var usesFallbackList = false
     private let queue = DispatchQueue(label: "mpv", qos: .userInitiated)
 
     @MainActor
@@ -110,6 +117,14 @@ final class MPVClient {
 
     func set(_ name: String, _ value: String) {
         command("set", name, value)
+    }
+
+    /// mpv only measures the view when its video output starts, so restart the output after a
+    /// resize. Changing the `vo` option does that and returns to the same frame. Both values
+    /// use gpu-next; they differ only so that mpv sees a change.
+    func restartVideoOutput() {
+        usesFallbackList.toggle()
+        set("vo", usesFallbackList ? "gpu-next,gpu" : "gpu-next")
     }
 
     /// The current frame at the video's own resolution, without subtitles or zoom.

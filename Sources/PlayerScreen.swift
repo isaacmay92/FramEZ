@@ -30,7 +30,7 @@ struct PlayerScreen: View {
             ZoomPlayerView(
                 content: model.engine.view,
                 videoSize: model.videoSize,
-                onResize: { model.redraw() },
+                onResize: { model.viewResized() },
                 swipeEnabled: swipeToStep,
                 onSwipe: { phase in
                     switch phase {

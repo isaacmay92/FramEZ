@@ -44,6 +44,8 @@ final class PlayerModel {
     @ObservationIgnored private var atEnd = false
     @ObservationIgnored private var isScrubbing = false
     @ObservationIgnored private var resumeAfterScrub = false
+    @ObservationIgnored private var outputSize: CGSize = .zero
+    @ObservationIgnored private var wantsLoad = false
     @ObservationIgnored private var swipeStartFrame = 0
     @ObservationIgnored private var swipeStartTime = 0.0
     @ObservationIgnored private var swipeOffset = 0
@@ -76,8 +78,29 @@ final class PlayerModel {
                 MainActor.assumeIsolated { self?.engine.set("vid", "auto") }
             },
         ]
-        engine.command("loadfile", source.url.path, "replace")
+        // Wait until the view has its real size before the engine starts drawing.
+        wantsLoad = true
+        startIfReady()
         countFrames()
+    }
+
+    /// Called whenever the video view gets a new size.
+    func viewResized() {
+        let size = engine.view.metalLayer.drawableSize
+        guard size != outputSize else { return }
+        let isFirst = outputSize == .zero
+        outputSize = size
+        if wantsLoad {
+            startIfReady()
+        } else if !isFirst {
+            engine.restartVideoOutput()
+        }
+    }
+
+    private func startIfReady() {
+        guard wantsLoad, outputSize != .zero else { return }
+        wantsLoad = false
+        engine.command("loadfile", source.url.path, "replace")
     }
 
     private func countFrames() {
@@ -207,11 +230,6 @@ final class PlayerModel {
         engine.command("seek", "\(currentTime)", "absolute+exact")
         isScrubbing = false
         if resumeAfterScrub { engine.set("pause", "no") }
-    }
-
-    /// Redraws a paused frame, for example after the screen rotates.
-    func redraw() {
-        if !isPlaying { engine.command("seek", "0", "relative+exact") }
     }
 
     // MARK: Frames

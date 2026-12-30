@@ -135,7 +135,7 @@ struct ZoomPlayerView: UIViewRepresentable {
         private var holding = false
         private var holdStart: CGFloat = 0
         private var lastFrames = 0
-        private let pointsPerFrame: CGFloat = 10
+        private let pointsPerFrame: CGFloat = 10 / 0.72  // 28% fewer frames per swipe
         private let haptic = UISelectionFeedbackGenerator()
 
         init(_ parent: ZoomPlayerView) { self.parent = parent }
