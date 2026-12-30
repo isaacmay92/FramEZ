@@ -8,6 +8,8 @@ Stable Diffusion 2.1, CreativeML Open RAIL++-M).
 import gc
 import hashlib
 import os
+import pickle
+import types
 import sys
 import urllib.request
 
@@ -41,6 +43,30 @@ def fetch(name):
     if digest.hexdigest() != checksum:
         sys.exit(f"{url}: expected checksum {checksum}, got {digest.hexdigest()}")
     return path
+
+
+class Ignored(dict):
+    """Stands in for training-library objects saved next to the weights."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__()
+
+    def __setstate__(self, state):
+        pass
+
+
+class WeightsUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        try:
+            return super().find_class(module, name)
+        except (ImportError, AttributeError):
+            return Ignored
+
+
+def load_checkpoint(path):
+    """Reads a checkpoint without needing the libraries it was trained with."""
+    reader = types.SimpleNamespace(Unpickler=WeightsUnpickler, load=pickle.load, __name__="pickle")
+    return torch.load(path, map_location="cpu", weights_only=False, pickle_module=reader)
 
 
 class PlainAttention:
@@ -95,12 +121,12 @@ def build_reference():
             act_fn="silu", norm_type="group", mid_block_add_attention=True)
 
     tail = decoder()
-    checkpoint = torch.load(fetch("decoder.ckpt"), map_location="cpu", weights_only=False)["state_dict"]
+    checkpoint = load_checkpoint(fetch("decoder.ckpt"))["state_dict"]
     tail.load_state_dict(
         {k.replace("decoder.", ""): v for k, v in checkpoint.items() if "decoder" in k}, strict=True)
 
     net = Net(unet, decoder())
-    state = torch.load(fetch("net.pkl"), map_location="cpu", weights_only=False)
+    state = load_checkpoint(fetch("net.pkl"))
     net.load_state_dict({k.removeprefix("module."): v for k, v in state.items()}, strict=True)
     del state, checkpoint
     gc.collect()
