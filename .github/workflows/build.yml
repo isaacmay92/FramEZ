@@ -22,7 +22,7 @@ jobs:
         id: model
         uses: actions/cache@v4
         with:
-          path: Sources/Models/RealESRGAN.mlpackage
+          path: Sources/Models
           key: realesrgan-${{ hashFiles('tools/convert_model.py') }}
 
       - name: Convert upscaling model
@@ -30,7 +30,7 @@ jobs:
         run: |
           pip install "torch==2.5.1" "coremltools==8.3.0" "numpy<2" pillow
           mkdir -p Sources/Models
-          python tools/convert_model.py Sources/Models/RealESRGAN.mlpackage
+          python tools/convert_model.py Sources/Models
 
       - name: Generate Xcode project
         run: |

@@ -49,6 +49,9 @@ final class MPVClient {
 
     private var mpv: OpaquePointer?
     private var usesFallbackList = false
+    // Only touched on `queue`.
+    private var waiter: CheckedContinuation<Bool, Never>?
+    private var waitNumber = 0
     private let queue = DispatchQueue(label: "mpv", qos: .userInitiated)
 
     @MainActor
@@ -125,6 +128,31 @@ final class MPVClient {
     func restartVideoOutput() {
         usesFallbackList.toggle()
         set("vo", usesFallbackList ? "gpu-next,gpu" : "gpu-next")
+    }
+
+    /// Runs a seek or load and waits until the picture is ready. False if it didn't happen.
+    func runAndWait(_ args: [String]) async -> Bool {
+        guard let handle = mpv else { return false }
+        return await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                drainEvents(handle)  // don't mistake an older event for ours
+                finishWait(false)
+                waiter = continuation
+                waitNumber += 1
+                let number = waitNumber
+                withCArguments(args) { pointer in
+                    _ = mpv_command_async(handle, 0, pointer)
+                }
+                queue.asyncAfter(deadline: .now() + 30) { [weak self] in
+                    if self?.waitNumber == number { self?.finishWait(false) }
+                }
+            }
+        }
+    }
+
+    private func finishWait(_ ready: Bool) {
+        waiter?.resume(returning: ready)
+        waiter = nil
     }
 
     /// The current frame at the video's own resolution, without subtitles or zoom.
@@ -206,6 +234,8 @@ final class MPVClient {
                     break
                 }
                 DispatchQueue.main.async { [weak self] in self?.onChange?(name, value) }
+            case MPV_EVENT_PLAYBACK_RESTART:
+                finishWait(true)
             case MPV_EVENT_END_FILE:
                 guard let data = event.pointee.data else { break }
                 let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee

@@ -14,6 +14,10 @@ URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGA
 SHA256 = "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
 TILE = 256
 
+# Small model used for video, where the full one is far too slow.
+FAST_URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth"
+FAST_SHA256 = "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292"
+
 
 class DenseBlock(nn.Module):
     def __init__(self, nf=64, gc=32):
@@ -62,6 +66,24 @@ class RRDBNet(nn.Module):
         return self.conv_last(self.lrelu(self.conv_hr(feat)))
 
 
+class CompactNet(nn.Module):
+    """SRVGGNetCompact, as used by realesr-general-x4v3."""
+
+    def __init__(self, nf=64, convs=32):
+        super().__init__()
+        layers = [nn.Conv2d(3, nf, 3, 1, 1), nn.PReLU(nf)]
+        for _ in range(convs):
+            layers += [nn.Conv2d(nf, nf, 3, 1, 1), nn.PReLU(nf)]
+        layers.append(nn.Conv2d(nf, 3 * 16, 3, 1, 1))
+        self.body = nn.ModuleList(layers)
+
+    def forward(self, x):
+        out = x
+        for layer in self.body:
+            out = layer(out)
+        return F.pixel_shuffle(out, 4) + F.interpolate(x, scale_factor=4.0, mode="nearest")
+
+
 class ImageWrapper(nn.Module):
     """Core ML image outputs expect values from 0 to 255."""
 
@@ -73,14 +95,13 @@ class ImageWrapper(nn.Module):
         return torch.clamp(self.net(x), 0.0, 1.0) * 255.0
 
 
-def main(destination):
-    weights, _ = urllib.request.urlretrieve(URL)
+def convert(url, checksum, net, key, destination):
+    weights, _ = urllib.request.urlretrieve(url)
     with open(weights, "rb") as handle:
-        if hashlib.sha256(handle.read()).hexdigest() != SHA256:
+        if hashlib.sha256(handle.read()).hexdigest() != checksum:
             sys.exit("Model download doesn't match the expected checksum")
     state = torch.load(weights, map_location="cpu", weights_only=True)
-    net = RRDBNet()
-    net.load_state_dict(state["params_ema"], strict=True)
+    net.load_state_dict(state[key], strict=True)
     model = ImageWrapper(net).eval()
 
     example = torch.rand(1, 3, TILE, TILE)
@@ -103,10 +124,12 @@ def main(destination):
     result = np.asarray(converted.predict({"input": picture})["output"].convert("RGB"), dtype=np.float32)
     expected = np.asarray(picture.resize((TILE * 4, TILE * 4), Image.BICUBIC), dtype=np.float32)
     error = np.abs(result - expected).mean()
-    print(f"Mean difference on test gradient: {error:.2f}")
+    print(f"{destination}: mean difference on test gradient {error:.2f}")
     if error > 12:
         sys.exit("Converted model gives wrong output")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    folder = sys.argv[1]
+    convert(URL, SHA256, RRDBNet(), "params_ema", f"{folder}/RealESRGAN.mlpackage")
+    convert(FAST_URL, FAST_SHA256, CompactNet(), "params", f"{folder}/RealESRGANFast.mlpackage")

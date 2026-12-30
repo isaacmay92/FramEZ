@@ -64,7 +64,8 @@ struct StartView: View {
         .onOpenURL { url in openFromOutside(url) }
         // Leaving the app always brings you back to this screen.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { reset() }
+            // A long upscale is paused instead of thrown away.
+            if phase == .background && !VideoUpscaleJob.isRunning { reset() }
         }
         .fullScreenCover(isPresented: $browsing) { BrowserView() }
         .fullScreenCover(item: $photoSet) { set in

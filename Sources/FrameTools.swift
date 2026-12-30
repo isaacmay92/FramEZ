@@ -58,6 +58,14 @@ enum FrameTools {
         return try write(image, name: file.deletingPathExtension().lastPathComponent, format: format)
     }
 
+    static func saveVideoToPhotos(_ file: URL) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { throw FrameError.photosDenied }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil)
+        }
+    }
+
     static func saveToPhotos(_ files: [URL]) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw FrameError.photosDenied }

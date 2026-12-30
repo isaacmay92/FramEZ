@@ -34,6 +34,10 @@ It runs entirely on the phone using [Real-ESRGAN](https://github.com/xinntao/Rea
 
 Real-ESRGAN is Copyright (c) 2021, Xintao Wang, under the BSD 3-Clause License.
 
+## Upscaling video
+On a video, choose **…** > **AI Upscale Video**. Pick the whole video or a time range, **Fast** or **Best**, and 2× or 4× (up to 3840 pixels on the long side). The estimate comes from timing your phone, and updates while it works.
+The result is an HEVC MP4. Sound is kept for MP4 and MOV sources only. Keep the app open: the job pauses if you leave.
+
 ## Settings
 The gear on the start screen changes the font, size, bold and italic of file names.
 

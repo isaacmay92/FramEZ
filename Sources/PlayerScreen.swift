@@ -10,6 +10,7 @@ struct PlayerScreen: View {
     @State private var showList = false
     @State private var showSettings = false
     @State private var upscaleFrame: Frame?
+    @State private var showVideoUpscale = false
     @State private var dragOffset: CGFloat = 0
     @State private var exportedFiles: [URL] = []
     @State private var showExporter = false
@@ -111,6 +112,9 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .sheet(isPresented: $showList) { videoList }
+        .fullScreenCover(isPresented: $showVideoUpscale) {
+            VideoUpscaleView(url: model.source.url, currentTime: model.currentTime)
+        }
         .sheet(item: $upscaleFrame) { frame in
             let video = model.source.url
             UpscaleView(url: frame.url,
@@ -304,6 +308,11 @@ struct PlayerScreen: View {
         HStack {
             Menu {
                 Button("File Name Font", systemImage: "textformat") { showSettings = true }
+                Button("AI Upscale Video", systemImage: "sparkles.tv") {
+                    if model.isPlaying { model.togglePlay() }
+                    showVideoUpscale = true
+                }
+                .disabled(model.videoSize == .zero)
                 Button("AI Upscale This Frame", systemImage: "wand.and.stars") { upscaleCurrentFrame() }
                     .disabled(model.videoSize == .zero)
                 Toggle("Swipe to Step Frames", isOn: $swipeToStep)

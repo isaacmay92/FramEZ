@@ -32,6 +32,39 @@ enum Upscaler {
         return orientation > 4 ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     }
 
+    enum Quality: String, CaseIterable, Identifiable {
+        case fast = "Fast", best = "Best"
+        var id: String { rawValue }
+        var resource: String { self == .fast ? "RealESRGANFast" : "RealESRGAN" }
+    }
+
+    static func loadModel(_ quality: Quality) throws -> MLModel {
+        guard let url = Bundle.main.url(forResource: quality.resource, withExtension: "mlmodelc") else {
+            throw UpscaleError.missingModel
+        }
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndGPU
+        return try MLModel(contentsOf: url, configuration: configuration)
+    }
+
+    static func tileCount(width: Int, height: Int) -> Int {
+        let step = tile - margin * 2
+        return ((width + step - 1) / step) * ((height + step - 1) / step)
+    }
+
+    /// Times one tile on this phone, for the estimates. The first run includes start-up cost.
+    static func secondsPerTile(_ model: MLModel) throws -> Double {
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, tile, tile, kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
+        guard let buffer = created else { throw UpscaleError.memory }
+        let features = try MLDictionaryFeatureProvider(dictionary: ["input": MLFeatureValue(pixelBuffer: buffer)])
+        _ = try model.prediction(from: features)
+        let start = Date()
+        _ = try model.prediction(from: features)
+        return Date().timeIntervalSince(start)
+    }
+
     /// Call off the main thread. `scale` is 2 or 4.
     static func upscale(_ url: URL, scale: Int, progress: @Sendable (Double) -> Void) throws -> CGImage {
         guard let size = pixelSize(of: url),
@@ -42,13 +75,12 @@ enum Upscaler {
                   kCGImageSourceThumbnailMaxPixelSize: Int(max(size.width, size.height)),
               ] as CFDictionary)
         else { throw UpscaleError.unreadable }
-        guard let modelURL = Bundle.main.url(forResource: "RealESRGAN", withExtension: "mlmodelc") else {
-            throw UpscaleError.missingModel
-        }
-        let configuration = MLModelConfiguration()
-        configuration.computeUnits = .cpuAndGPU
-        let model = try MLModel(contentsOf: modelURL, configuration: configuration)
+        return try upscale(image, scale: scale, model: loadModel(.best), progress: progress)
+    }
 
+    static func upscale(
+        _ image: CGImage, scale: Int, model: MLModel, progress: (Double) -> Void
+    ) throws -> CGImage {
         let width = image.width, height = image.height
         // Keep the photo's own color space, so wide-color photos don't lose their color.
         let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
