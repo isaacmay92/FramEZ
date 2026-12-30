@@ -32,7 +32,7 @@ enum Upscaler {
     }
 
     enum Quality: String, CaseIterable, Identifiable {
-        case fast = "Fast", best = "Best", maximum = "Max", diffusion = "Diffusion"
+        case fast = "Fast", best = "Best", maximum = "Max", diffusion = "Diffusion", ultra = "Ultra"
         var id: String { rawValue }
         var resource: String {
             switch self {
@@ -40,12 +40,13 @@ enum Upscaler {
             case .best: return "RealESRGAN"
             case .maximum: return "HATMax"
             case .diffusion: return "Diffusion0"  // run by DiffusionUpscaler
+            case .ultra: return "DiffusionUnet"  // run by PhotoPipeline
             }
         }
 
         /// Max is far too slow for video.
         static let forVideo: [Quality] = [.fast, .best]
-        static let forPictures: [Quality] = [.best, .maximum, .diffusion]
+        static let forPictures: [Quality] = [.best, .maximum, .diffusion, .ultra]
     }
 
     /// Each model is built for one tile size.

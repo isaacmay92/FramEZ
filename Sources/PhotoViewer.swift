@@ -68,7 +68,7 @@ struct PhotoViewer: View {
                 // Photos picked from the library are temporary copies with no folder to save into.
                 let imported = current.path.contains("/Imported/")
                 UpscaleView(url: current, folder: imported ? nil : current.deletingLastPathComponent(),
-                            canReplace: !imported) { outcome in upscaled(current, outcome) }
+                            canReplace: !imported, allowUltra: true) { outcome in upscaled(current, outcome) }
             }
         }
         .fullScreenCover(isPresented: $showSlideshow) {

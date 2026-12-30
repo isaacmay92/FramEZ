@@ -13,11 +13,16 @@ struct UpscaleView: View {
     let folder: URL?
     /// False for video frames, which have no original photo to overwrite.
     let canReplace: Bool
+    /// Ultra is for photos, not video frames.
+    var allowUltra = false
     let onSaved: (Outcome) -> Void
 
     @State private var working: Task<Void, Never>?
     @State private var progress = 0.0
     @State private var quality = Upscaler.Quality.best
+    @State private var detail = 0.35
+    @State private var stage = ""
+    @State private var secondsLeft: Double?
     @State private var started = Date()
     @State private var result: CGImage?
     @State private var preview: UIImage?
@@ -43,9 +48,13 @@ struct UpscaleView: View {
                     .buttonStyle(.glassProminent)
                 } else if working != nil {
                     ProgressView(value: progress) {
-                        Text("Upscaling… \(Int(progress * 100))%\(timeLeft)")
+                        Text(quality == .ultra
+                             ? "\(stage) \(Int(progress * 100))%\(ultraTimeLeft)"
+                             : "Upscaling… \(Int(progress * 100))%\(timeLeft)")
                     }
-                    Text(quality == .diffusion
+                    Text(quality == .ultra
+                         ? "Keep the app open and plugged in. Ultra takes up to about half an hour, plus a few minutes the first time."
+                         : quality == .diffusion
                          ? "Keep the app open and plugged in. Diffusion can take up to about half an hour."
                          : quality == .maximum
                          ? "Keep the app open. Max is very slow, especially on large photos."
@@ -119,11 +128,14 @@ struct UpscaleView: View {
         return VStack(spacing: 10) {
             Text("\(Int(size.width)) × \(Int(size.height)) now").font(.subheadline)
             Picker("Model", selection: $quality) {
-                ForEach(Upscaler.Quality.forPictures) { Text($0.rawValue).tag($0) }
+                ForEach(Upscaler.Quality.forPictures.filter { allowUltra || $0 != .ultra }) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             Text(description)
                 .font(.caption).foregroundStyle(.secondary)
+            if quality == .ultra {
+                ultraButtons(size)
+            } else {
             // Diffusion shrinks large pictures first.
             let used = quality == .diffusion ? DiffusionUpscaler.inputSize(size) : size
             if used != size {
@@ -142,7 +154,36 @@ struct UpscaleView: View {
             }
             Text("Sizes that would be too large for the phone's memory are greyed out.")
                 .font(.caption).foregroundStyle(.secondary)
+            }
         }
+    }
+
+    @ViewBuilder private func ultraButtons(_ size: CGSize) -> some View {
+        HStack {
+            Text("Faithful").font(.caption)
+            Slider(value: $detail, in: 0.15...0.6).accessibilityLabel("Added detail")
+            Text("Creative").font(.caption)
+        }
+        Text(detail > 0.42 ? "Invents a lot of texture. Faces and text will change."
+                           : "Adds texture. Small faces and text can still change.")
+            .font(.caption).foregroundStyle(.secondary)
+        ForEach([1, 2, 4], id: \.self) { scale in
+            // The plan picks a size that can finish in about half an hour.
+            let plan = DiffusionPlan(source: size, scale: scale)
+            Button {
+                start(scale)
+            } label: {
+                Text("\(scale == 1 ? "Enhance" : "\(scale)×")  →  \(plan.width) × \(plan.height), about \(max(Int(plan.seconds / 60), 1)) min")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(size == .zero)
+        }
+    }
+
+    private var ultraTimeLeft: String {
+        guard let secondsLeft else { return "" }
+        return secondsLeft < 90 ? " — about \(Int(secondsLeft) + 1) s left" : " — about \(Int(secondsLeft / 60)) min left"
     }
 
     private var saveButtons: some View {
@@ -172,10 +213,24 @@ struct UpscaleView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         let url = self.url
         let quality = self.quality
+        let detail = self.detail
+        stage = "Starting…"
+        secondsLeft = nil
         working = Task {
             let job = Task.detached(priority: .userInitiated) {
                 let report: @Sendable (Double) -> Void = { value in
                     Task { @MainActor in progress = value }
+                }
+                if quality == .ultra {
+                    let image = try PhotoPipeline.open(url)
+                    let plan = DiffusionPlan(source: CGSize(width: image.width, height: image.height), scale: scale)
+                    return try PhotoPipeline.diffuse(image, plan: plan, strength: detail) { value in
+                        Task { @MainActor in
+                            progress = value.fraction
+                            stage = value.text
+                            secondsLeft = value.secondsLeft
+                        }
+                    }
                 }
                 return quality == .diffusion
                     ? try DiffusionUpscaler.upscale(url, scale: scale, progress: report)
@@ -202,6 +257,7 @@ struct UpscaleView: View {
 
     private var description: String {
         switch quality {
+        case .ultra: return "Photographic Stable Diffusion. Richest texture, and the most likely to change faces."
         case .diffusion: return "Redraws and invents texture. Slowest, and faces or small text can change."
         case .maximum: return "Sharp and faithful, but several times slower."
         default: return "Good detail in reasonable time."

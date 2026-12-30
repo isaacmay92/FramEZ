@@ -38,6 +38,10 @@ Real-ESRGAN is Copyright (c) 2021, Xintao Wang, under the BSD 3-Clause License.
 **Diffusion** uses [AdcSR](https://github.com/Guaishou74851/AdcSR), a one-step model cut down from Stable Diffusion 2.1. It invents new texture, so faces and small text can change.
 Pictures over 1280 pixels on the long side are shrunk first. Code: Apache 2.0. Weights: CreativeML Open RAIL++-M, including its use restrictions.
 
+**Ultra** (photos only) enlarges with Real-ESRGAN, then redraws with [Realistic Vision 5.1](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE) and [ControlNet tile](https://huggingface.co/lllyasviel/control_v11f1e_sd15_tile) (CreativeML Open RAIL-M, including its use restrictions).
+
+The release IPA is split in two: download the parts and `Join-FramEZ.bat` into one folder and run the bat.
+
 ## Upscaling video
 On a video, choose **…** > **AI Upscale Video**. Pick the whole video or a time range, **Fast** or **Best**, and 2× or 4× (up to 3840 pixels on the long side). The estimate comes from timing your phone, and updates while it works.
 The result is an HEVC MP4. Sound is kept for MP4 and MOV sources only. Keep the app open: the job pauses if you leave.

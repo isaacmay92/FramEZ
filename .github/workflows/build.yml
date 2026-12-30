@@ -84,16 +84,40 @@ jobs:
         run: |
           mkdir Payload
           mv build/Build/Products/Release-iphoneos/FramEZ.app Payload/
-          rm -rf build/Build Sources/Models.tmp
+          rm -rf build/Build Sources/Models
+          # Ultra's Stable Diffusion files come ready made from the WizAIrd app's release.
+          curl -sSfL -o wizaird.ipa https://github.com/isaacmay92/WizAIrd/releases/download/build-3/WizAIrd.ipa
+          echo "819f63ee359c5dbab24078fa0e5b489abfb50e888214b555fd948c63d6031cb8  wizaird.ipa" | shasum -a 256 -c
+          unzip -q wizaird.ipa 'Payload/WizAIrd.app/Diffusion*' 'Payload/WizAIrd.app/PromptEmbeddings.bin' -d wz
+          rm wizaird.ipa
+          for item in DiffusionEncoder.mlmodelc DiffusionDecoder.mlmodelc DiffusionUnet.mlmodelc DiffusionControl.mlmodelc PromptEmbeddings.bin; do
+            mv "wz/Payload/WizAIrd.app/$item" Payload/FramEZ.app/
+          done
+          ls Payload/FramEZ.app
           zip -qry FramEZ.ipa Payload
+          rm -rf Payload wz
+          ls -l FramEZ.ipa
+          # GitHub won't take a single file over 2 GB.
+          split -b 1900000000 FramEZ.ipa part-
+          rm FramEZ.ipa
+          number=1
+          list=""
+          for piece in part-*; do
+            mv "$piece" "FramEZ.ipa.part$number"
+            list="$list${list:+ + }FramEZ.ipa.part$number"
+            number=$((number + 1))
+          done
+          printf '@echo off\r\ncd /d "%%~dp0"\r\ncopy /b %s FramEZ.ipa\r\npause\r\n' "$list" > Join-FramEZ.bat
+          cat Join-FramEZ.bat
+          df -h /
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" FramEZ.ipa \
+          gh release create "build-${{ github.run_number }}" FramEZ.ipa.part* Join-FramEZ.bat \
             --title "FramEZ build ${{ github.run_number }}" \
-            --notes "Unsigned IPA. Install with Sideloadly or AltStore." \
+            --notes "Download every part and Join-FramEZ.bat into one folder, run the bat to make FramEZ.ipa, then sideload it. Ultra's model is under CreativeML Open RAIL-M." \
             --latest
 
       - name: Show compile errors
