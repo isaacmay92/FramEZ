@@ -11,6 +11,7 @@ struct PhotoViewer: View {
     @State private var showInfo = false
     @State private var confirmDelete = false
     @State private var showSlideshow = false
+    @State private var showUpscale = false
     @State private var message: String?
 
     init(photos: PhotoSet, start: Int) {
@@ -30,6 +31,7 @@ struct PhotoViewer: View {
 
             PhotoPager(
                 urls: photos.urls,
+                revision: photos.revision,
                 index: $index,
                 onTap: { withAnimation(.easeInOut(duration: 0.2)) { showControls.toggle() } },
                 onDrag: { dragOffset = $0 },
@@ -61,6 +63,11 @@ struct PhotoViewer: View {
         .statusBarHidden(!showControls)
         .persistentSystemOverlays(showControls ? .automatic : .hidden)
         .sheet(isPresented: $showInfo) { info }
+        .sheet(isPresented: $showUpscale) {
+            if let current {
+                UpscaleView(url: current) { outcome in upscaled(current, outcome) }
+            }
+        }
         .fullScreenCover(isPresented: $showSlideshow) {
             SlideshowView(urls: photos.urls, start: index)
         }
@@ -83,6 +90,8 @@ struct PhotoViewer: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                button("wand.and.stars", "AI Upscale") { showUpscale = true }
+                    .disabled(current?.pathExtension.lowercased() == "gif")
                 button("play.rectangle", "Slideshow") { showSlideshow = true }
             }
 
@@ -117,6 +126,7 @@ struct PhotoViewer: View {
                 LazyHStack(spacing: 3) {
                     ForEach(Array(photos.urls.enumerated()), id: \.element) { i, url in
                         Thumbnail(url: url)
+                            .id(photos.revision)
                             .frame(width: i == index ? 52 : 32, height: 48)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .onTapGesture { index = i }
@@ -166,6 +176,25 @@ struct PhotoViewer: View {
             } catch {
                 flash(error.localizedDescription)
             }
+        }
+    }
+
+    private func upscaled(_ url: URL, _ outcome: UpscaleView.Outcome) {
+        switch outcome {
+        case .replaced:
+            PhotoImages.forget(url)
+            // Favorites are matched by name and size, so carry this one over.
+            if let old = favorites.first(where: { $0.hasPrefix(url.lastPathComponent + "|") }) {
+                favorites.remove(old)
+                favorites.insert(Favorites.id(url))
+                Favorites.all = favorites
+            }
+            photos.revision += 1
+            flash("Original replaced")
+        case .created(let file):
+            photos.urls.insert(file, at: min(index + 1, photos.urls.count))
+            index = min(index + 1, photos.urls.count - 1)
+            flash("Saved as \(file.lastPathComponent)")
         }
     }
 

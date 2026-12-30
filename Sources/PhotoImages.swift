@@ -30,6 +30,11 @@ enum PhotoImages {
         await Task.detached(priority: .userInitiated) { decode(url, maxPixels: maxPixels) }.value
     }
 
+    /// Call after a file's contents change.
+    static func forget(_ url: URL) {
+        thumbnails.removeObject(forKey: url as NSURL)
+    }
+
     static func thumbnail(_ url: URL) async -> UIImage? {
         if let cached = thumbnails.object(forKey: url as NSURL) { return cached }
         guard let image = await load(url, maxPixels: 300) else { return nil }

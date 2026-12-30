@@ -27,6 +27,12 @@ With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
 - **… > Slideshow** plays the folder's photos, 1 to 30 seconds each.
 - Leaving the app returns you to the start screen. There is no recent list.
 
+## AI Upscale
+In the photo viewer, tap the wand. Choose 2× or 4×, then save as a new photo, replace the original, or save to Photos.
+It runs entirely on the phone using [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, converted to Core ML during the build.
+
+Real-ESRGAN is Copyright (c) 2021, Xintao Wang, under the BSD 3-Clause License.
+
 ## Settings
 The gear on the start screen changes the font, size, bold and italic of file names.
 

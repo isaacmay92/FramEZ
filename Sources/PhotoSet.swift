@@ -7,6 +7,8 @@ final class PhotoSet: Identifiable {
     let id = UUID()
     let title: String
     var urls: [URL]
+    /// Goes up when a file is overwritten, so it gets loaded again.
+    var revision = 0
     @ObservationIgnored private let access: [VideoSource]
 
     init(title: String, urls: [URL], access: [VideoSource]) {

@@ -3,3 +3,4 @@ Info.plist
 build/
 Payload/
 *.ipa
+Sources/Models/

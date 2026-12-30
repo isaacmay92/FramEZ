@@ -4,6 +4,7 @@ import UIKit
 /// Side-by-side swiping between pictures, each with its own pinch and double-tap zoom.
 struct PhotoPager: UIViewControllerRepresentable {
     let urls: [URL]
+    let revision: Int
     @Binding var index: Int
     var onTap: () -> Void
     var onDrag: (CGFloat) -> Void
@@ -25,14 +26,20 @@ struct PhotoPager: UIViewControllerRepresentable {
     func updateUIViewController(_ pager: UIPageViewController, context: Context) {
         context.coordinator.parent = self
         let shown = pager.viewControllers?.first as? PhotoPage
-        if shown == nil || urls.indices.contains(index) && shown?.url != urls[index] {
+        let changed = context.coordinator.revision != revision
+        context.coordinator.revision = revision
+        if changed || shown == nil || urls.indices.contains(index) && shown?.url != urls[index] {
             context.coordinator.show(index, in: pager)
         }
     }
 
     final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
         var parent: PhotoPager
-        init(_ parent: PhotoPager) { self.parent = parent }
+        var revision: Int
+        init(_ parent: PhotoPager) {
+            self.parent = parent
+            revision = parent.revision
+        }
 
         private func page(_ index: Int) -> PhotoPage? {
             guard parent.urls.indices.contains(index) else { return nil }
