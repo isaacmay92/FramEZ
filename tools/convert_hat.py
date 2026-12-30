@@ -63,22 +63,22 @@ def load_architecture():
 
 # Core ML allows at most five dimensions, and each tile is a batch of one.
 def window_partition(x, window_size):
-    b, h, w, c = x.shape
+    b, h, w, c = (int(n) for n in x.shape)  # fixed sizes convert more reliably
     x = x.reshape(b * (h // window_size), window_size, w // window_size, window_size, c)
     return x.permute(0, 2, 1, 3, 4).reshape(-1, window_size, window_size, c)
 
 
 def window_reverse(windows, window_size, h, w):
-    c = windows.shape[-1]
+    c = int(windows.shape[-1])
     x = windows.reshape(h // window_size, w // window_size, window_size, window_size, c)
     return x.permute(0, 2, 1, 3, 4).reshape(1, h, w, c)
 
 
 def roll(x, shifts, dims):
+    """torch.roll as a fixed lookup. Every rolled side is one tile long."""
     for shift, dim in zip(shifts, dims):
-        size = x.shape[dim]
-        cut = (-shift) % size
-        x = torch.cat((x.narrow(dim, cut, size - cut), x.narrow(dim, 0, cut)), dim)
+        order = torch.from_numpy(np.roll(np.arange(TILE, dtype=np.int64), shift).copy())
+        x = x.index_select(dim, order)
     return x
 
 
