@@ -9,6 +9,7 @@ struct PlayerScreen: View {
     @State private var model: PlayerModel
     @State private var showControls = true
     @State private var showList = false
+    @State private var showSettings = false
     @State private var dragOffset: CGFloat = 0
     @State private var exportedFiles: [URL] = []
     @State private var showExporter = false
@@ -104,6 +105,7 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .sheet(isPresented: $showList) { videoList }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showExporter) {
             FileExporter(files: exportedFiles) { saved in
                 showExporter = false
@@ -150,7 +152,7 @@ struct PlayerScreen: View {
                 Text(timeText(model.duration))
             } label: {
                 HStack(spacing: 6) {
-                    Text(model.source.name).font(.headline).lineLimit(1)
+                    Text(model.source.name).fileNameStyle().lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption.bold())
                 }
                 .foregroundStyle(.white)
@@ -286,6 +288,7 @@ struct PlayerScreen: View {
     private var bottomBar: some View {
         HStack {
             Menu {
+                Button("File Name Font", systemImage: "textformat") { showSettings = true }
                 Toggle("Swipe to Step Frames", isOn: $swipeToStep)
                 Toggle("Loop", isOn: Binding(get: { model.loops }, set: { model.loops = $0 }))
             } label: {

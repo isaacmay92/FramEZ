@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var errorText: String?
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -41,6 +42,9 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Settings", systemImage: "gearshape") { showSettings = true }
+                }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button("Files", systemImage: "doc") {
                         pickingFolder = false
@@ -64,6 +68,7 @@ struct LibraryView: View {
                 }
             }
         }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .fileImporter(
             isPresented: $showFiles,
             allowedContentTypes: pickingFolder ? [.folder] : [.item],
@@ -182,7 +187,7 @@ struct RecentRow: View {
             .frame(width: 64, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
-            Text(recent.name).lineLimit(2)
+            Text(recent.name).fileNameStyle().lineLimit(2)
         }
         .task(id: recent.id) {
             guard let url = library.resolve(recent) else { return }

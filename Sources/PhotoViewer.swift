@@ -78,7 +78,7 @@ struct PhotoViewer: View {
                 Spacer()
                 VStack(spacing: 0) {
                     Text(current?.deletingPathExtension().lastPathComponent ?? "")
-                        .font(.headline).lineLimit(1)
+                        .fileNameStyle().lineLimit(1)
                     Text("\(index + 1) of \(photos.urls.count)")
                         .font(.caption).foregroundStyle(.secondary)
                 }

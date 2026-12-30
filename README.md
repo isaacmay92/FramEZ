@@ -25,5 +25,8 @@ With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
 - **Folder** shows a folder as a grid. Tap a picture to view it, or press play for a slideshow.
 - In a slideshow, tap for controls: 1 to 30 seconds per photo, shuffle and loop.
 
+## Settings
+The gear on the Library screen changes the font, size, bold and italic of file names.
+
 ## Formats
 MKV, WebM, MP4, MOV, AVI, FLV, WMV, MPEG-TS and more, decoded by mpv and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL v3). Thumbnails in the list only appear for formats iOS itself can read.
