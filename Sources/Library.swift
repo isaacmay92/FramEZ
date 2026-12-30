@@ -43,9 +43,16 @@ final class Library {
         URL.documentsDirectory.appending(path: "Imported", directoryHint: .isDirectory)
     }
 
-    func open(_ url: URL) -> VideoSource {
+    /// Copies of items picked from the Photos library are kept in their own subfolder.
+    static func newImportFolder() throws -> URL {
+        let folder = importFolder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    func open(_ url: URL, remember: Bool = true) -> VideoSource {
         let source = VideoSource(url: url)
-        if let bookmark = try? url.bookmarkData() {
+        if remember, let bookmark = try? url.bookmarkData() {
             let name = url.lastPathComponent
             recents.filter { resolve($0)?.standardizedFileURL == url.standardizedFileURL }
                 .forEach { old in recents.removeAll { $0.id == old.id } }
@@ -75,7 +82,7 @@ final class Library {
     }
 }
 
-/// Lets PhotosPicker hand over the original video file.
+/// Lets PhotosPicker hand over the original files.
 struct PickedMovie: Transferable {
     let url: URL
 
@@ -83,11 +90,26 @@ struct PickedMovie: Transferable {
         FileRepresentation(contentType: .movie) { movie in
             SentTransferredFile(movie.url)
         } importing: { received in
-            let folder = Library.importFolder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let destination = folder.appending(path: received.file.lastPathComponent)
-            try FileManager.default.copyItem(at: received.file, to: destination)
-            return PickedMovie(url: destination)
+            PickedMovie(url: try keep(received.file))
         }
     }
+}
+
+struct PickedPhoto: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .image) { photo in
+            SentTransferredFile(photo.url)
+        } importing: { received in
+            PickedPhoto(url: try keep(received.file))
+        }
+    }
+}
+
+/// The file from the picker is temporary, so copy it before it disappears.
+private func keep(_ file: URL) throws -> URL {
+    let destination = try Library.newImportFolder().appending(path: file.lastPathComponent)
+    try FileManager.default.copyItem(at: file, to: destination)
+    return destination
 }

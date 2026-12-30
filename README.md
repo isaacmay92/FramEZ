@@ -20,5 +20,10 @@ With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
 - Tap to hide or show controls. Swipe down (when not zoomed) to close.
 - **Frames** opens frame-by-frame mode: step, bookmark frames, then save to Photos or Files.
 
+## Photos
+- **Files** opens one or more pictures; swipe between the ones you selected.
+- **Folder** shows a folder as a grid. Tap a picture to view it, or press play for a slideshow.
+- In a slideshow, tap for controls: 1 to 30 seconds per photo, shuffle and loop.
+
 ## Formats
 MKV, WebM, MP4, MOV, AVI, FLV, WMV, MPEG-TS and more, decoded by mpv and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL v3). Thumbnails in the list only appear for formats iOS itself can read.

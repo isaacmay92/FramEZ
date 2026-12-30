@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PlayerScreen: View {
     @Environment(Library.self) private var library
@@ -326,7 +327,11 @@ struct PlayerScreen: View {
 
     private var videoList: some View {
         NavigationStack {
-            List(library.recents) { recent in
+            // Photos and folders are left out of the video list.
+            List(library.recents.filter { recent in
+                let type = UTType(filenameExtension: (recent.name as NSString).pathExtension)
+                return type?.conforms(to: .audiovisualContent) ?? false
+            }) { recent in
                 Button {
                     showList = false
                     if let url = library.resolve(recent) {
