@@ -22,7 +22,9 @@ jobs:
         id: model
         uses: actions/cache@v4
         with:
-          path: Sources/Models
+          path: |
+            Sources/Models/RealESRGAN.mlpackage
+            Sources/Models/RealESRGANFast.mlpackage
           key: realesrgan-${{ hashFiles('tools/convert_model.py') }}
 
       - name: Convert upscaling model
@@ -31,6 +33,20 @@ jobs:
           pip install "torch==2.5.1" "coremltools==8.3.0" "numpy<2" pillow
           mkdir -p Sources/Models
           python tools/convert_model.py Sources/Models
+
+      - name: Cache Max model
+        id: hat
+        uses: actions/cache@v4
+        with:
+          path: Sources/Models/HATMax.mlpackage
+          key: hat-${{ hashFiles('tools/convert_hat.py') }}
+
+      - name: Convert Max model
+        if: steps.hat.outputs.cache-hit != 'true'
+        run: |
+          pip install "torch==2.5.1" "coremltools==8.3.0" "numpy<2" pillow einops
+          mkdir -p Sources/Models
+          python tools/convert_hat.py Sources/Models
 
       - name: Generate Xcode project
         run: |

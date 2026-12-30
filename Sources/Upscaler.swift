@@ -16,9 +16,8 @@ enum UpscaleError: LocalizedError {
     }
 }
 
-/// Runs Real-ESRGAN x4plus on the phone, one tile at a time.
+/// Runs the bundled upscaling models on the phone, one tile at a time.
 enum Upscaler {
-    private static let tile = 256
     private static let margin = 16       // overlap, so tile edges don't show
     private static let modelScale = 4
     static let maxOutputPixels = 52_000_000
@@ -33,9 +32,24 @@ enum Upscaler {
     }
 
     enum Quality: String, CaseIterable, Identifiable {
-        case fast = "Fast", best = "Best"
+        case fast = "Fast", best = "Best", maximum = "Max"
         var id: String { rawValue }
-        var resource: String { self == .fast ? "RealESRGANFast" : "RealESRGAN" }
+        var resource: String {
+            switch self {
+            case .fast: return "RealESRGANFast"
+            case .best: return "RealESRGAN"
+            case .maximum: return "HATMax"
+            }
+        }
+
+        /// Max is far too slow for video.
+        static let forVideo: [Quality] = [.fast, .best]
+        static let forPictures: [Quality] = [.best, .maximum]
+    }
+
+    /// Each model is built for one tile size.
+    private static func tileSize(_ model: MLModel) -> Int {
+        model.modelDescription.inputDescriptionsByName["input"]?.imageConstraint?.pixelsWide ?? 256
     }
 
     static func loadModel(_ quality: Quality) throws -> MLModel {
@@ -47,13 +61,15 @@ enum Upscaler {
         return try MLModel(contentsOf: url, configuration: configuration)
     }
 
+    /// For the video models.
     static func tileCount(width: Int, height: Int) -> Int {
-        let step = tile - margin * 2
+        let step = 256 - margin * 2
         return ((width + step - 1) / step) * ((height + step - 1) / step)
     }
 
     /// Times one tile on this phone, for the estimates. The first run includes start-up cost.
     static func secondsPerTile(_ model: MLModel) throws -> Double {
+        let tile = tileSize(model)
         var created: CVPixelBuffer?
         CVPixelBufferCreate(kCFAllocatorDefault, tile, tile, kCVPixelFormatType_32BGRA,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
@@ -66,7 +82,9 @@ enum Upscaler {
     }
 
     /// Call off the main thread. `scale` is 2 or 4.
-    static func upscale(_ url: URL, scale: Int, progress: @Sendable (Double) -> Void) throws -> CGImage {
+    static func upscale(
+        _ url: URL, scale: Int, quality: Quality, progress: @Sendable (Double) -> Void
+    ) throws -> CGImage {
         guard let size = pixelSize(of: url),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -75,12 +93,13 @@ enum Upscaler {
                   kCGImageSourceThumbnailMaxPixelSize: Int(max(size.width, size.height)),
               ] as CFDictionary)
         else { throw UpscaleError.unreadable }
-        return try upscale(image, scale: scale, model: loadModel(.best), progress: progress)
+        return try upscale(image, scale: scale, model: loadModel(quality), progress: progress)
     }
 
     static func upscale(
         _ image: CGImage, scale: Int, model: MLModel, progress: (Double) -> Void
     ) throws -> CGImage {
+        let tile = tileSize(model)
         let width = image.width, height = image.height
         // Keep the photo's own color space, so wide-color photos don't lose their color.
         let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }

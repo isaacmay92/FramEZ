@@ -94,7 +94,7 @@ struct VideoUpscaleView: View {
 
             Section("Quality") {
                 Picker("Model", selection: $quality) {
-                    ForEach(Upscaler.Quality.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(Upscaler.Quality.forVideo) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Picker("Size", selection: $scale) {
@@ -317,7 +317,7 @@ struct VideoUpscaleView: View {
         }
         start = min(currentTime, duration)
         end = min(start + 5, duration)
-        for quality in Upscaler.Quality.allCases {
+        for quality in Upscaler.Quality.forVideo {
             do {
                 tileSeconds[quality] = try await Task.detached {
                     try Upscaler.secondsPerTile(Upscaler.loadModel(quality))

@@ -17,6 +17,8 @@ struct UpscaleView: View {
 
     @State private var working: Task<Void, Never>?
     @State private var progress = 0.0
+    @State private var quality = Upscaler.Quality.best
+    @State private var started = Date()
     @State private var result: CGImage?
     @State private var preview: UIImage?
     @State private var original: UIImage?
@@ -41,9 +43,11 @@ struct UpscaleView: View {
                     .buttonStyle(.glassProminent)
                 } else if working != nil {
                     ProgressView(value: progress) {
-                        Text("Upscaling… \(Int(progress * 100))%")
+                        Text("Upscaling… \(Int(progress * 100))%\(timeLeft)")
                     }
-                    Text("Keep the app open. Large photos can take several minutes.")
+                    Text(quality == .maximum
+                         ? "Keep the app open. Max is very slow, especially on large photos."
+                         : "Keep the app open. Large photos can take several minutes.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     scaleButtons
@@ -112,6 +116,12 @@ struct UpscaleView: View {
         let size = Upscaler.pixelSize(of: url) ?? .zero
         return VStack(spacing: 10) {
             Text("\(Int(size.width)) × \(Int(size.height)) now").font(.subheadline)
+            Picker("Model", selection: $quality) {
+                ForEach(Upscaler.Quality.forPictures) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text(quality == .maximum ? "Finest detail, but several times slower." : "Good detail in reasonable time.")
+                .font(.caption).foregroundStyle(.secondary)
             ForEach([2, 4], id: \.self) { scale in
                 let width = Int(size.width) * scale, height = Int(size.height) * scale
                 Button {
@@ -150,11 +160,13 @@ struct UpscaleView: View {
     private func start(_ scale: Int) {
         message = nil
         progress = 0
+        started = Date()
         UIApplication.shared.isIdleTimerDisabled = true
         let url = self.url
+        let quality = self.quality
         working = Task {
             let job = Task.detached(priority: .userInitiated) {
-                try Upscaler.upscale(url, scale: scale) { value in
+                try Upscaler.upscale(url, scale: scale, quality: quality) { value in
                     Task { @MainActor in progress = value }
                 }
             }
@@ -175,6 +187,12 @@ struct UpscaleView: View {
             working = nil
             UIApplication.shared.isIdleTimerDisabled = false
         }
+    }
+
+    private var timeLeft: String {
+        guard progress > 0.02 else { return "" }
+        let seconds = Date().timeIntervalSince(started) * (1 - progress) / progress
+        return seconds < 90 ? " — about \(Int(seconds) + 1) s left" : " — about \(Int(seconds / 60)) min left"
     }
 
     private func fitted(_ image: CGImage, longSide: CGFloat) -> CGSize {
