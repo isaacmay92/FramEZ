@@ -294,6 +294,11 @@ struct FileThumbnail: View {
                         .padding(4)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if kind != .folder && url.isUpscaledCopy {
+                    UpscaledBadge().padding(4)
+                }
+            }
             .clipped()
             .contentShape(Rectangle())
             .task(id: url) {

@@ -35,6 +35,9 @@ Choose **Max** for [Real-HAT-GAN](https://github.com/XPixelGroup/HAT) (sharper),
 
 Real-ESRGAN is Copyright (c) 2021, Xintao Wang, under the BSD 3-Clause License.
 
+**Diffusion** uses [AdcSR](https://github.com/Guaishou74851/AdcSR), a one-step model cut down from Stable Diffusion 2.1. It invents new texture, so faces and small text can change.
+Pictures over 1280 pixels on the long side are shrunk first. Code: Apache 2.0. Weights: CreativeML Open RAIL++-M, including its use restrictions.
+
 ## Upscaling video
 On a video, choose **…** > **AI Upscale Video**. Pick the whole video or a time range, **Fast** or **Best**, and 2× or 4× (up to 3840 pixels on the long side). The estimate comes from timing your phone, and updates while it works.
 The result is an HEVC MP4. Sound is kept for MP4 and MOV sources only. Keep the app open: the job pauses if you leave.

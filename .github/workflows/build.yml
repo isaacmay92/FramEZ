@@ -12,6 +12,11 @@ jobs:
   build:
     runs-on: macos-26
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /Users/runner/Library/Android
+          df -h /
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -48,6 +53,21 @@ jobs:
           mkdir -p Sources/Models
           python tools/convert_hat.py Sources/Models
 
+      - name: Cache diffusion model
+        id: diffusion
+        uses: actions/cache@v4
+        with:
+          path: Sources/Models/Diffusion*.mlpackage
+          key: adcsr-${{ hashFiles('tools/convert_adcsr.py') }}
+
+      - name: Convert diffusion model
+        if: steps.diffusion.outputs.cache-hit != 'true'
+        run: |
+          pip install "torch==2.5.1" "coremltools==8.3.0" "numpy<2" "diffusers==0.32.2"
+          mkdir -p Sources/Models
+          python tools/convert_adcsr.py Sources/Models
+          rm -rf adcsr-download
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen
@@ -63,13 +83,9 @@ jobs:
       - name: Package IPA
         run: |
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/FramEZ.app Payload/
+          mv build/Build/Products/Release-iphoneos/FramEZ.app Payload/
+          rm -rf build/Build Sources/Models.tmp
           zip -qry FramEZ.ipa Payload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FramEZ-ipa
-          path: FramEZ.ipa
 
       - name: Publish release
         env:

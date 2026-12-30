@@ -1,3 +1,4 @@
+import SwiftUI
 import CoreTransferable
 import Foundation
 import UniformTypeIdentifiers
@@ -102,5 +103,26 @@ struct PickedPhoto: Transferable {
         } importing: { received in
             PickedPhoto(url: try Imports.keep(received.file))
         }
+    }
+}
+
+extension URL {
+    /// Copies made by AI Upscale are named "..._upscaled" (or "..._upscaled 2").
+    var isUpscaledCopy: Bool {
+        deletingPathExtension().lastPathComponent
+            .range(of: #"_upscaled( \d+)?$"#, options: .regularExpression) != nil
+    }
+}
+
+struct UpscaledBadge: View {
+    var body: some View {
+        Label("Upscaled", systemImage: "wand.and.stars")
+            .font(.caption2.bold())
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .foregroundStyle(.white)
+            .background(Color.blue, in: Capsule())
     }
 }

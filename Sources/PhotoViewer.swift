@@ -89,8 +89,11 @@ struct PhotoViewer: View {
                 VStack(spacing: 0) {
                     Text(current?.deletingPathExtension().lastPathComponent ?? "")
                         .fileNameStyle().lineLimit(1)
-                    Text("\(index + 1) of \(photos.urls.count)")
-                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text("\(index + 1) of \(photos.urls.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if current?.isUpscaledCopy == true { UpscaledBadge() }
+                    }
                 }
                 Spacer()
                 button("wand.and.stars", "AI Upscale") { showUpscale = true }

@@ -32,19 +32,20 @@ enum Upscaler {
     }
 
     enum Quality: String, CaseIterable, Identifiable {
-        case fast = "Fast", best = "Best", maximum = "Max"
+        case fast = "Fast", best = "Best", maximum = "Max", diffusion = "Diffusion"
         var id: String { rawValue }
         var resource: String {
             switch self {
             case .fast: return "RealESRGANFast"
             case .best: return "RealESRGAN"
             case .maximum: return "HATMax"
+            case .diffusion: return "Diffusion0"  // run by DiffusionUpscaler
             }
         }
 
         /// Max is far too slow for video.
         static let forVideo: [Quality] = [.fast, .best]
-        static let forPictures: [Quality] = [.best, .maximum]
+        static let forPictures: [Quality] = [.best, .maximum, .diffusion]
     }
 
     /// Each model is built for one tile size.
@@ -188,12 +189,16 @@ enum Upscaler {
         }
 
         guard let opaque = output.makeImage() else { throw UpscaleError.memory }
+        return try restoringAlpha(opaque, from: image, space: space)
+    }
+
+    /// Puts the original's transparency back, scaled up.
+    static func restoringAlpha(_ opaque: CGImage, from image: CGImage, space: CGColorSpace) throws -> CGImage {
         let hasAlpha = ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         guard hasAlpha else { return opaque }
 
-        // Put the transparency back, scaled up from the original.
-        let full = CGRect(x: 0, y: 0, width: width * scale, height: height * scale)
-        guard let masked = CGContext(data: nil, width: width * scale, height: height * scale, bitsPerComponent: 8,
+        let full = CGRect(x: 0, y: 0, width: opaque.width, height: opaque.height)
+        guard let masked = CGContext(data: nil, width: opaque.width, height: opaque.height, bitsPerComponent: 8,
                                      bytesPerRow: 0, space: space,
                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw UpscaleError.memory }

@@ -45,7 +45,9 @@ struct UpscaleView: View {
                     ProgressView(value: progress) {
                         Text("Upscaling… \(Int(progress * 100))%\(timeLeft)")
                     }
-                    Text(quality == .maximum
+                    Text(quality == .diffusion
+                         ? "Keep the app open and plugged in. Diffusion can take up to about half an hour."
+                         : quality == .maximum
                          ? "Keep the app open. Max is very slow, especially on large photos."
                          : "Keep the app open. Large photos can take several minutes.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -120,10 +122,16 @@ struct UpscaleView: View {
                 ForEach(Upscaler.Quality.forPictures) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            Text(quality == .maximum ? "Finest detail, but several times slower." : "Good detail in reasonable time.")
+            Text(description)
                 .font(.caption).foregroundStyle(.secondary)
+            // Diffusion shrinks large pictures first.
+            let used = quality == .diffusion ? DiffusionUpscaler.inputSize(size) : size
+            if used != size {
+                Text("Shrunk to \(Int(used.width)) × \(Int(used.height)) first, so it finishes in reasonable time.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             ForEach([2, 4], id: \.self) { scale in
-                let width = Int(size.width) * scale, height = Int(size.height) * scale
+                let width = Int(used.width) * scale, height = Int(used.height) * scale
                 Button {
                     start(scale)
                 } label: {
@@ -166,9 +174,12 @@ struct UpscaleView: View {
         let quality = self.quality
         working = Task {
             let job = Task.detached(priority: .userInitiated) {
-                try Upscaler.upscale(url, scale: scale, quality: quality) { value in
+                let report: @Sendable (Double) -> Void = { value in
                     Task { @MainActor in progress = value }
                 }
+                return quality == .diffusion
+                    ? try DiffusionUpscaler.upscale(url, scale: scale, progress: report)
+                    : try Upscaler.upscale(url, scale: scale, quality: quality, progress: report)
             }
             do {
                 let image = try await withTaskCancellationHandler {
@@ -189,8 +200,16 @@ struct UpscaleView: View {
         }
     }
 
+    private var description: String {
+        switch quality {
+        case .diffusion: return "Redraws and invents texture. Slowest, and faces or small text can change."
+        case .maximum: return "Sharp and faithful, but several times slower."
+        default: return "Good detail in reasonable time."
+        }
+    }
+
     private var timeLeft: String {
-        guard progress > 0.02 else { return "" }
+        guard progress > 0.005 else { return "" }
         let seconds = Date().timeIntervalSince(started) * (1 - progress) / progress
         return seconds < 90 ? " — about \(Int(seconds) + 1) s left" : " — about \(Int(seconds / 60)) min left"
     }
