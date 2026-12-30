@@ -76,10 +76,18 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
     }
 }
 
+enum SwipePhase {
+    case began
+    case moved(frames: Int)
+    case ended
+}
+
 struct ZoomPlayerView: UIViewRepresentable {
     let content: MetalView
     let videoSize: CGSize
     var onResize: () -> Void
+    var swipeEnabled: Bool
+    var onSwipe: (SwipePhase) -> Void
     var onTap: () -> Void
     var onDrag: (CGFloat) -> Void
     var onDragEnd: (_ distance: CGFloat, _ velocity: CGFloat) -> Void
@@ -97,7 +105,17 @@ struct ZoomPlayerView: UIViewRepresentable {
         let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.drag))
         drag.maximumNumberOfTouches = 1
         drag.delegate = context.coordinator
-        [double, single, drag].forEach(view.addGestureRecognizer)
+        // Sideways swipe steps frames. When zoomed in, a swipe pans, so hold first and then slide.
+        let swipe = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipe))
+        swipe.maximumNumberOfTouches = 1
+        swipe.delegate = context.coordinator
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.hold))
+        hold.minimumPressDuration = 0.3
+        hold.delegate = context.coordinator
+        context.coordinator.dismissPan = drag
+        context.coordinator.swipePan = swipe
+        context.coordinator.holdPress = hold
+        [double, single, drag, swipe, hold].forEach(view.addGestureRecognizer)
         context.coordinator.scrollView = view
         return view
     }
@@ -111,7 +129,58 @@ struct ZoomPlayerView: UIViewRepresentable {
         var parent: ZoomPlayerView
         weak var scrollView: ZoomScrollView?
 
+        weak var dismissPan: UIPanGestureRecognizer?
+        weak var swipePan: UIPanGestureRecognizer?
+        weak var holdPress: UILongPressGestureRecognizer?
+        private var holding = false
+        private var holdStart: CGFloat = 0
+        private var lastFrames = 0
+        private let pointsPerFrame: CGFloat = 10
+        private let haptic = UISelectionFeedbackGenerator()
+
         init(_ parent: ZoomPlayerView) { self.parent = parent }
+
+        @objc func swipe(_ gesture: UIPanGestureRecognizer) {
+            switch gesture.state {
+            case .began: startStepping()
+            case .changed: move(gesture.translation(in: nil).x)
+            case .ended, .cancelled, .failed: parent.onSwipe(.ended)
+            default: break
+            }
+        }
+
+        @objc func hold(_ gesture: UILongPressGestureRecognizer) {
+            let x = gesture.location(in: nil).x
+            switch gesture.state {
+            case .began:
+                holding = true
+                holdStart = x
+                scrollView?.panGestureRecognizer.isEnabled = false
+                startStepping()
+            case .changed:
+                move(x - holdStart)
+            case .ended, .cancelled, .failed:
+                holding = false
+                scrollView?.panGestureRecognizer.isEnabled = true
+                parent.onSwipe(.ended)
+            default:
+                break
+            }
+        }
+
+        private func startStepping() {
+            lastFrames = 0
+            haptic.selectionChanged()
+            parent.onSwipe(.began)
+        }
+
+        private func move(_ distance: CGFloat) {
+            let frames = Int(distance / pointsPerFrame)
+            guard frames != lastFrames else { return }
+            lastFrames = frames
+            haptic.selectionChanged()
+            parent.onSwipe(.moved(frames: frames))
+        }
 
         @objc func singleTap() { parent.onTap() }
 
@@ -133,13 +202,19 @@ struct ZoomPlayerView: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            guard let pan = gesture as? UIPanGestureRecognizer, let scrollView else { return true }
+            guard let scrollView else { return false }
+            if gesture === holdPress { return parent.swipeEnabled }
+            guard !holding, let pan = gesture as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: nil)
-            return scrollView.zoomScale <= 1.01 && velocity.y > abs(velocity.x)
+            let zoomedOut = scrollView.zoomScale <= 1.01
+            if pan === swipePan {
+                return parent.swipeEnabled && zoomedOut && abs(velocity.x) > abs(velocity.y)
+            }
+            return zoomedOut && velocity.y > abs(velocity.x)
         }
 
         func gestureRecognizer(
             _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-        ) -> Bool { true }
+        ) -> Bool { !(other is UITapGestureRecognizer) }
     }
 }

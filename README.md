@@ -16,6 +16,7 @@ With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
 
 ## Controls
 - Pinch or double-tap to zoom, drag to move around. Zoom holds while the video plays.
+- Swipe sideways to step through frames. When zoomed in, hold briefly, then slide. Turn this off in the **…** menu.
 - Tap to hide or show controls. Swipe down (when not zoomed) to close.
 - **Frames** opens frame-by-frame mode: step, bookmark frames, then save to Photos or Files.
 

@@ -23,8 +23,9 @@ final class PlayerModel {
     private(set) var isPlaying = false
     private(set) var errorText: String?
     private(set) var currentTime: Double = 0
-    private(set) var frameNumber = 0
-    private(set) var frameCount = 0
+    private(set) var frameTimes: [Double] = []
+    private(set) var countingFrames = false
+    private(set) var swipingFrames = false
 
     var loops = false {
         didSet { engine.set("loop-file", loops ? "inf" : "no") }
@@ -43,6 +44,10 @@ final class PlayerModel {
     @ObservationIgnored private var atEnd = false
     @ObservationIgnored private var isScrubbing = false
     @ObservationIgnored private var resumeAfterScrub = false
+    @ObservationIgnored private var swipeStartFrame = 0
+    @ObservationIgnored private var swipeStartTime = 0.0
+    @ObservationIgnored private var swipeOffset = 0
+    @ObservationIgnored private var indexTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     var timeKey: Int { Int((currentTime * 1000).rounded()) }
@@ -72,9 +77,75 @@ final class PlayerModel {
             },
         ]
         engine.command("loadfile", source.url.path, "replace")
+        countFrames()
+    }
+
+    private func countFrames() {
+        countingFrames = true
+        let url = source.url
+        indexTask = Task { [weak self] in
+            let reader = Task.detached(priority: .utility) { FrameIndex.times(of: url) }
+            let times = await withTaskCancellationHandler {
+                await reader.value
+            } onCancel: {
+                reader.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            self?.frameTimes = times
+            self?.countingFrames = false
+        }
+    }
+
+    /// Zero-based number of the frame on screen.
+    var frameIndex: Int {
+        if frameTimes.isEmpty { return Int((currentTime * frameRate).rounded()) }
+        return FrameIndex.nearest(to: currentTime, in: frameTimes)
+    }
+
+    var frameLabel: String {
+        if countingFrames { return "Counting frames…" }
+        // Without a frame list the number can only be worked out from the frame rate.
+        if frameTimes.isEmpty { return "Frame about \(frameIndex + 1)" }
+        return "Frame \(frameIndex + 1) of \(frameTimes.count)"
+    }
+
+    // MARK: Swiping across the picture
+
+    func beginSwipe() {
+        engine.set("pause", "yes")
+        isScrubbing = true
+        swipingFrames = true
+        swipeStartFrame = frameIndex
+        swipeStartTime = currentTime
+        swipeOffset = 0
+    }
+
+    /// `offset` is the number of frames from where the swipe began.
+    func swipe(by offset: Int) {
+        guard swipingFrames, offset != swipeOffset else { return }
+        swipeOffset = offset
+        let time: Double
+        let target: Double
+        if frameTimes.isEmpty {
+            time = min(max(swipeStartTime + Double(offset) / max(frameRate, 1), 0), duration)
+            target = time
+        } else {
+            let index = min(max(swipeStartFrame + offset, 0), frameTimes.count - 1)
+            time = frameTimes[index]
+            // mpv shows the first frame no earlier than 5 ms before the target.
+            target = time + 0.0045
+        }
+        currentTime = max(time, 0)
+        engine.command("seek", String(format: "%.6f", max(target, 0)), "absolute+exact")
+    }
+
+    func endSwipe() {
+        swipingFrames = false
+        isScrubbing = false
     }
 
     func tearDown() {
+        indexTask?.cancel()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         client?.shutdown()
@@ -85,8 +156,6 @@ final class PlayerModel {
         case ("time-pos", .number(let n)): if !isScrubbing { currentTime = max(n, 0) }
         case ("duration", .number(let n)): duration = n
         case ("container-fps", .number(let n)): frameRate = n
-        case ("estimated-frame-number", .number(let n)): frameNumber = Int(n)
-        case ("estimated-frame-count", .number(let n)): frameCount = Int(n)
         case ("video-params/dw", .number(let n)): rawWidth = n; updateSize()
         case ("video-params/dh", .number(let n)): rawHeight = n; updateSize()
         case ("video-params/rotate", .number(let n)): rotation = n; updateSize()

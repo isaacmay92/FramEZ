@@ -71,7 +71,7 @@ final class MPVClient {
         mpv = handle
 
         for name in ["time-pos", "duration", "container-fps", "video-params/dw", "video-params/dh",
-                     "video-params/rotate", "estimated-frame-number", "estimated-frame-count"] {
+                     "video-params/rotate"] {
             mpv_observe_property(handle, 0, name, MPV_FORMAT_DOUBLE)
         }
         mpv_observe_property(handle, 0, "pause", MPV_FORMAT_FLAG)

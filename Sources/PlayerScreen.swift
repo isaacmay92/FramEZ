@@ -14,6 +14,7 @@ struct PlayerScreen: View {
     @State private var busy = false
     @State private var message: String?
     @AppStorage("imageFormat") private var format = ImageFormat.png
+    @AppStorage("swipeToStep") private var swipeToStep = true
 
     init(source: VideoSource, switchTo: @escaping (VideoSource) -> Void) {
         self.switchTo = switchTo
@@ -30,6 +31,14 @@ struct PlayerScreen: View {
                 content: model.engine.view,
                 videoSize: model.videoSize,
                 onResize: { model.redraw() },
+                swipeEnabled: swipeToStep,
+                onSwipe: { phase in
+                    switch phase {
+                    case .began: model.beginSwipe()
+                    case .moved(let frames): model.swipe(by: frames)
+                    case .ended: model.endSwipe()
+                    }
+                },
                 onTap: { withAnimation(.easeInOut(duration: 0.2)) { showControls.toggle() } },
                 onDrag: { dragOffset = $0 },
                 onDragEnd: { distance, velocity in
@@ -50,6 +59,17 @@ struct PlayerScreen: View {
 
             if let error = model.errorText {
                 ContentUnavailableView("Can't Play Video", systemImage: "exclamationmark.triangle", description: Text(error))
+                    .allowsHitTesting(false)
+            }
+
+            if model.swipingFrames {
+                Text(model.frameLabel)
+                    .font(.headline.monospacedDigit())
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .glassEffect()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 70)
                     .allowsHitTesting(false)
             }
 
@@ -203,8 +223,7 @@ struct PlayerScreen: View {
     private var frameControls: some View {
         let isMarked = model.marked[model.timeKey] != nil
         return VStack(spacing: 10) {
-            // Frame numbers are estimates for variable frame rate video; the time is exact.
-            Text("Frame \(model.frameNumber + 1)\(model.frameCount > 0 ? " of \(model.frameCount)" : "")  ·  \(String(format: "%.3f", model.currentTime)) s")
+            Text("\(model.frameLabel)  ·  \(String(format: "%.3f", model.currentTime)) s")
                 .font(.footnote.monospacedDigit().weight(.semibold))
 
             Slider(
@@ -266,6 +285,7 @@ struct PlayerScreen: View {
     private var bottomBar: some View {
         HStack {
             Menu {
+                Toggle("Swipe to Step Frames", isOn: $swipeToStep)
                 Toggle("Loop", isOn: Binding(get: { model.loops }, set: { model.loops = $0 }))
             } label: {
                 Image(systemName: "ellipsis")
