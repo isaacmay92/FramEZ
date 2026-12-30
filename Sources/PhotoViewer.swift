@@ -65,7 +65,10 @@ struct PhotoViewer: View {
         .sheet(isPresented: $showInfo) { info }
         .sheet(isPresented: $showUpscale) {
             if let current {
-                UpscaleView(url: current) { outcome in upscaled(current, outcome) }
+                // Photos picked from the library are temporary copies with no folder to save into.
+                let imported = current.path.contains("/Imported/")
+                UpscaleView(url: current, folder: imported ? nil : current.deletingLastPathComponent(),
+                            canReplace: !imported) { outcome in upscaled(current, outcome) }
             }
         }
         .fullScreenCover(isPresented: $showSlideshow) {

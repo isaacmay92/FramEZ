@@ -9,6 +9,10 @@ struct UpscaleView: View {
 
     @Environment(\.dismiss) private var dismiss
     let url: URL
+    /// Where "Save as New" puts the file. Nil when there is no folder, such as a Photos library pick.
+    let folder: URL?
+    /// False for video frames, which have no original photo to overwrite.
+    let canReplace: Bool
     let onSaved: (Outcome) -> Void
 
     @State private var working: Task<Void, Never>?
@@ -16,15 +20,12 @@ struct UpscaleView: View {
     @State private var result: CGImage?
     @State private var preview: UIImage?
     @State private var original: UIImage?
-    @State private var showOriginal = false
+    @State private var showPreview = false
     @State private var saving = false
     @State private var confirmReplace = false
     @State private var exported: [URL] = []
     @State private var showExporter = false
     @State private var message: String?
-
-    /// Photos picked from the library are temporary copies, so there is no folder to save into.
-    private var isImport: Bool { url.path.contains("/Imported/") }
 
     var body: some View {
         NavigationStack {
@@ -34,7 +35,10 @@ struct UpscaleView: View {
                     Text(message).font(.footnote).multilineTextAlignment(.center)
                 }
                 if result != nil {
-                    saveButtons
+                    Button { showPreview = true } label: {
+                        Text("Open Preview").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
                 } else if working != nil {
                     ProgressView(value: progress) {
                         Text("Upscaling… \(Int(progress * 100))%")
@@ -60,10 +64,20 @@ struct UpscaleView: View {
             working?.cancel()
             UIApplication.shared.isIdleTimerDisabled = false
         }
+        .fullScreenCover(isPresented: $showPreview) { previewScreen }
+    }
+
+    private var previewScreen: some View {
+        UpscalePreview(
+            upscaled: preview ?? UIImage(), original: original, message: message,
+            onClose: { showPreview = false }
+        ) {
+            saveButtons
+        }
         .sheet(isPresented: $showExporter) {
             FileExporter(files: exported) { saved in
                 showExporter = false
-                if saved { dismiss() }
+                if saved { finish() }
             }
             .ignoresSafeArea()
         }
@@ -74,9 +88,18 @@ struct UpscaleView: View {
         }
     }
 
+    /// Closes the preview first, then this sheet.
+    private func finish() {
+        showPreview = false
+        Task {
+            try? await Task.sleep(for: .seconds(0.4))
+            dismiss()
+        }
+    }
+
     private var picture: some View {
         Group {
-            if let image = showOriginal ? original : (preview ?? original) {
+            if let image = preview ?? original {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 ProgressView()
@@ -105,19 +128,20 @@ struct UpscaleView: View {
     }
 
     private var saveButtons: some View {
-        VStack(spacing: 10) {
-            Toggle("Show original", isOn: $showOriginal)
-            if !isImport {
+        VStack(spacing: 8) {
+            if folder != nil {
                 Button { saveNew() } label: { Text("Save as New Photo").frame(maxWidth: .infinity) }
                     .buttonStyle(.glassProminent)
-                if Upscaler.writableType(of: url) != nil {
-                    Button(role: .destructive) { confirmReplace = true } label: {
-                        Text("Replace Original").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
+            }
+            if canReplace && Upscaler.writableType(of: url) != nil {
+                Button(role: .destructive) { confirmReplace = true } label: {
+                    Text("Replace Original").frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.glass)
             }
             Button { saveToPhotos() } label: { Text("Save to Photos").frame(maxWidth: .infinity) }
+                .buttonStyle(.glass)
+            Button { saveToFiles() } label: { Text("Save to Files").frame(maxWidth: .infinity) }
                 .buttonStyle(.glass)
         }
         .disabled(saving)
@@ -141,8 +165,9 @@ struct UpscaleView: View {
                     job.cancel()
                 }
                 preview = await UIImage(cgImage: image).byPreparingThumbnail(
-                    ofSize: fitted(image, longSide: 2500))
+                    ofSize: fitted(image, longSide: 8192))
                 result = image
+                showPreview = true
             } catch is CancellationError {
             } catch {
                 message = error.localizedDescription
@@ -179,7 +204,7 @@ struct UpscaleView: View {
         defer { saving = false }
         do {
             let file = try temporaryCopy()
-            let folder = url.deletingLastPathComponent()
+            guard let folder else { return }
             var destination = folder.appending(path: outputName)
             var number = 2
             while FileManager.default.fileExists(atPath: destination.path) {
@@ -190,7 +215,7 @@ struct UpscaleView: View {
             do {
                 try FileManager.default.copyItem(at: file, to: destination)
                 onSaved(.created(destination))
-                dismiss()
+                finish()
             } catch {
                 // A file opened on its own gives no access to its folder, so let the user choose one.
                 message = "Choose where to save it."
@@ -211,9 +236,18 @@ struct UpscaleView: View {
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
             try data.write(to: url, options: .atomic)
             onSaved(.replaced)
-            dismiss()
+            finish()
         } catch {
             message = "Couldn't replace the original: \(error.localizedDescription) Try Save as New Photo."
+        }
+    }
+
+    private func saveToFiles() {
+        do {
+            exported = [try temporaryCopy()]
+            showExporter = true
+        } catch {
+            message = error.localizedDescription
         }
     }
 
@@ -223,7 +257,7 @@ struct UpscaleView: View {
             defer { saving = false }
             do {
                 try await FrameTools.saveToPhotos([try temporaryCopy()])
-                dismiss()
+                finish()
             } catch {
                 message = error.localizedDescription
             }

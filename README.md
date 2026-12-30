@@ -28,7 +28,8 @@ With a free Apple ID the app has to be re-installed (refreshed) every 7 days.
 - Leaving the app returns you to the start screen. There is no recent list.
 
 ## AI Upscale
-In the photo viewer, tap the wand. Choose 2× or 4×, then save as a new photo, replace the original, or save to Photos.
+In the photo viewer, tap the wand and choose 2× or 4×. The result opens full screen, where you can pinch and drag, compare it with the original, and save it.
+On a video, use the wand in **Frames** mode (or **…** > AI Upscale This Frame) to upscale a single frame.
 It runs entirely on the phone using [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, converted to Core ML during the build.
 
 Real-ESRGAN is Copyright (c) 2021, Xintao Wang, under the BSD 3-Clause License.

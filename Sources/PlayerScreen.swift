@@ -9,6 +9,7 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var showList = false
     @State private var showSettings = false
+    @State private var upscaleFrame: Frame?
     @State private var dragOffset: CGFloat = 0
     @State private var exportedFiles: [URL] = []
     @State private var showExporter = false
@@ -16,6 +17,11 @@ struct PlayerScreen: View {
     @State private var message: String?
     @AppStorage("imageFormat") private var format = ImageFormat.png
     @AppStorage("swipeToStep") private var swipeToStep = true
+
+    private struct Frame: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     init(source: VideoSource, playlist: [URL], switchTo: @escaping (VideoSource) -> Void) {
         self.playlist = playlist
@@ -105,6 +111,12 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .sheet(isPresented: $showList) { videoList }
+        .sheet(item: $upscaleFrame) { frame in
+            let video = model.source.url
+            UpscaleView(url: frame.url,
+                        folder: video.path.contains("/Imported/") ? nil : video.deletingLastPathComponent(),
+                        canReplace: false) { _ in flash("Upscaled frame saved") }
+        }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showExporter) {
             FileExporter(files: exportedFiles) { saved in
@@ -237,11 +249,12 @@ struct PlayerScreen: View {
             )
             .tint(.white)
 
-            HStack(spacing: 22) {
+            HStack(spacing: 14) {
                 circleButton("backward.frame.fill", label: "Previous frame", size: 56) { model.step(forward: false) }
                     .buttonRepeatBehavior(.enabled)
                 circleButton(isMarked ? "bookmark.fill" : "bookmark", label: "Mark frame", size: 56) { mark() }
                 saveMenu
+                circleButton("wand.and.stars", label: "AI upscale this frame", size: 56) { upscaleCurrentFrame() }
                 circleButton("forward.frame.fill", label: "Next frame", size: 56) { model.step(forward: true) }
                     .buttonRepeatBehavior(.enabled)
             }
@@ -291,6 +304,8 @@ struct PlayerScreen: View {
         HStack {
             Menu {
                 Button("File Name Font", systemImage: "textformat") { showSettings = true }
+                Button("AI Upscale This Frame", systemImage: "wand.and.stars") { upscaleCurrentFrame() }
+                    .disabled(model.videoSize == .zero)
                 Toggle("Swipe to Step Frames", isOn: $swipeToStep)
                 Toggle("Loop", isOn: Binding(get: { model.loops }, set: { model.loops = $0 }))
             } label: {
@@ -369,6 +384,18 @@ struct PlayerScreen: View {
     }
 
     // MARK: Saving
+
+    private func upscaleCurrentFrame() {
+        if model.isPlaying { model.togglePlay() }
+        Task {
+            do {
+                let url = try await model.captureCurrent(format: .png)
+                upscaleFrame = Frame(url: url)
+            } catch {
+                flash(error.localizedDescription)
+            }
+        }
+    }
 
     private func mark() {
         Task {
